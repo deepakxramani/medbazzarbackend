@@ -60,10 +60,8 @@ function checkDbHealth() {
   });
 }
 
-pool = pool || null;
 if (pool) {
   pool.checkDbHealth = checkDbHealth;
 }
 
 module.exports = pool;
-module.exports.checkDbHealth = checkDbHealth;

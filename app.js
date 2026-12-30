@@ -6,7 +6,11 @@ var cookieParser = require('cookie-parser');
 var logger = require('morgan');
 var cors = require('cors');
 var multer = require('multer');
-var { checkDbHealth } = require('./routes/pool');
+var pool = require('./routes/pool');
+var checkDbHealth =
+  pool && typeof pool.checkDbHealth === 'function'
+    ? pool.checkDbHealth
+    : async () => ({ connected: false, code: 'NO_POOL' });
 
 var usersRouter = require('./routes/users');
 var categoryRouter = require('./routes/category');
