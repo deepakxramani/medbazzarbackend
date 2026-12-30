@@ -107,7 +107,7 @@ router.get('/display_all_product_details', function (req, res) {
   if (!ensurePool(res)) return;
   try {
     pool.query(
-      `SELECT PD.*, C.categoryname, S.subcategoryname, B.brandname, P.productname, CON.concernname
+      `SELECT PD.*, C.categoryname, S.subcategoryname, B.brandname, P.productname, P.picture AS product_picture, CON.concernname
        FROM productdetails PD
        LEFT JOIN category C ON C.categoryid = PD.categoryid
        LEFT JOIN subcategory S ON S.subcategoryid = PD.subcategoryid
