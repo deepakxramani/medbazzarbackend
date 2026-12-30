@@ -1,44 +1,26 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
-var upload = require('./multer');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const upload = require('./multer');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
 
-/* GET home page. */
-router.post('/submit_banner_details', upload.any(), function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
-
+router.post('/submit_banner_details', upload.any(), function (req, res) {
+  if (!ensurePool(res)) return;
   try {
-    // console.log("FILES", req.files)
-    var files = req.files.map((item) => {
-      return item.filename;
-    });
+    const files = (req.files || []).map((item) => item.filename);
+    if (!req.body?.bannertype || files.length === 0) {
+      return res.status(400).json({ status: false, message: 'Banner type and images are required.' });
+    }
     pool.query(
-      'insert into banners (bannertype,brandid,picture) values(?,?,?)',
-      [req.body.bannertype, req.body.brandid, files + ''],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Banners Submitted Successfully...',
-          });
-        }
+      'INSERT INTO banners (bannertype, brandid, picture) VALUES (?, ?, ?)',
+      [req.body.bannertype, req.body.brandid || 0, files.join(',')],
+      function (error) {
+        if (error) return handleDbError(res, error, 'banner/submit_banner_details');
+        return res.status(200).json({ status: true, message: 'Banners submitted successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'banner/submit_banner_details');
   }
 });
 

@@ -1,208 +1,146 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
-var upload = require('./multer');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const upload = require('./multer');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
 
-router.post('/submit_product_details', upload.any(), function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/submit_product_details', upload.any(), function (req, res) {
+  if (!ensurePool(res)) return;
   try {
-    var files = req.files.map((item) => {
-      return item.filename;
-    });
+    const files = (req.files || []).map((item) => item.filename);
+    if (files.length === 0) {
+      return res.status(400).json({ status: false, message: 'At least one image is required.' });
+    }
+    const b = req.body || {};
     pool.query(
-      'insert into productdetails (categoryid,subcategoryid,brandid,productid,productsubname,concernid,description,weight,weighttype,type,packaging,qty,price,offerprice,offertype,picture) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      `INSERT INTO productdetails
+       (categoryid, subcategoryid, brandid, productid, productsubname, concernid, description, weight, weighttype, type, packaging, qty, price, offerprice, offertype, picture)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        req.body.categoryid,
-        req.body.subcategoryid,
-        req.body.brandid,
-        req.body.productid,
-        req.body.productsubname,
-        req.body.concernid,
-        req.body.description,
-        req.body.weight,
-        req.body.weighttype,
-        req.body.type,
-        req.body.packaging,
-        req.body.qty,
-        req.body.price,
-        req.body.offerprice,
-        req.body.offertype,
-        files + '',
+        b.categoryid,
+        b.subcategoryid,
+        b.brandid,
+        b.productid,
+        b.productsubname,
+        b.concernid,
+        b.description,
+        b.weight,
+        b.weighttype,
+        b.type,
+        b.packaging,
+        b.qty,
+        b.price,
+        b.offerprice,
+        b.offertype,
+        files.join(','),
       ],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Product Details Submitted Successfully...',
-          });
-        }
+      function (error) {
+        if (error) return handleDbError(res, error, 'productdetails/submit_product_details');
+        return res.status(200).json({ status: true, message: 'Product details submitted successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'productdetails/submit_product_details');
   }
 });
 
-router.post('/edit_product_details_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/edit_product_details_data', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    const b = req.body || {};
+    if (!b.productdetailid) {
+      return res.status(400).json({ status: false, message: 'productdetailid is required.' });
+    }
     pool.query(
-      'UPDATE productdetails SET categoryid=?, subcategoryid=?,brandid=?,productid=?,productsubname=?,description=?,weight=?,weighttype=?,type=?,packaging=?,qty=?,price=?,offerprice=?,offertype=? WHERE productdetailid=?',
+      `UPDATE productdetails
+       SET categoryid = ?, subcategoryid = ?, brandid = ?, productid = ?, productsubname = ?,
+           description = ?, weight = ?, weighttype = ?, type = ?, packaging = ?,
+           qty = ?, price = ?, offerprice = ?, offertype = ?
+       WHERE productdetailid = ?`,
       [
-        req.body.categoryid,
-        req.body.subcategoryid,
-        req.body.brandid,
-        req.body.productid,
-        req.body.productsubname,
-        req.body.description,
-        req.body.weight,
-        req.body.weighttype,
-        req.body.type,
-        req.body.packaging,
-        req.body.qty,
-        req.body.price,
-        req.body.offerprice,
-        req.body.offertype,
-        req.body.productdetailid,
+        b.categoryid,
+        b.subcategoryid,
+        b.brandid,
+        b.productid,
+        b.productsubname,
+        b.description,
+        b.weight,
+        b.weighttype,
+        b.type,
+        b.packaging,
+        b.qty,
+        b.price,
+        b.offerprice,
+        b.offertype,
+        b.productdetailid,
       ],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Product Details Edited Successfully!',
-          });
-        }
+      function (error) {
+        if (error) return handleDbError(res, error, 'productdetails/edit_product_details_data');
+        return res.status(200).json({ status: true, message: 'Product details updated successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'productdetails/edit_product_details_data');
   }
 });
 
-router.post('/delete_product_details_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/delete_product_details_data', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.productdetailid) {
+      return res.status(400).json({ status: false, message: 'productdetailid is required.' });
+    }
     pool.query(
-      'delete from productdetails where productdetailid=?',
+      'DELETE FROM productdetails WHERE productdetailid = ?',
       [req.body.productdetailid],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Product Details Deleted Successfully...',
-          });
-        }
+      function (error) {
+        if (error) return handleDbError(res, error, 'productdetails/delete_product_details_data');
+        return res.status(200).json({ status: true, message: 'Product details deleted successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'productdetails/delete_product_details_data');
   }
 });
 
-router.get('/display_all_product_details', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.get('/display_all_product_details', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
     pool.query(
-      'select PD.*,(select C.categoryname from category C where C.categoryid=PD.categoryid )as categoryname, (select S.subcategoryname from subcategory S where S.subcategoryid=PD.subcategoryid) as subcategoryname,(select B.brandname from brands B where B.brandid=PD.brandid) as brandname,(select P.productname from products P where P.productid=PD.productid) as productname from productdetails PD',
+      `SELECT PD.*, C.categoryname, S.subcategoryname, B.brandname, P.productname, CON.concernname
+       FROM productdetails PD
+       LEFT JOIN category C ON C.categoryid = PD.categoryid
+       LEFT JOIN subcategory S ON S.subcategoryid = PD.subcategoryid
+       LEFT JOIN brands B ON B.brandid = PD.brandid
+       LEFT JOIN products P ON P.productid = PD.productid
+       LEFT JOIN concerns CON ON CON.concernid = PD.concernid`,
       function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
+        if (error) return handleDbError(res, error, 'productdetails/display_all_product_details');
+        return res.status(200).json({ status: true, message: 'Success', data: result });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'productdetails/display_all_product_details');
   }
 });
 
-router.post('/edit_product_picture', upload.any(), function (req, res, next) {
-  var files = req.files.map((item) => {
-    return item.filename;
-  });
-
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
-
+router.post('/edit_product_picture', upload.any(), function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    const files = (req.files || []).map((item) => item.filename);
+    if (!req.body?.productdetailid || files.length === 0) {
+      return res.status(400).json({ status: false, message: 'productdetailid and images are required.' });
+    }
     pool.query(
-      'UPDATE productdetails SET picture=? WHERE productdetailid=?',
-      [files + '', req.body.productdetailid],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Pictures Edited Successfully!' });
-        }
+      'UPDATE productdetails SET picture = ? WHERE productdetailid = ?',
+      [files.join(','), req.body.productdetailid],
+      function (error) {
+        if (error) return handleDbError(res, error, 'productdetails/edit_product_picture');
+        return res.status(200).json({ status: true, message: 'Pictures updated successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'productdetails/edit_product_picture');
   }
 });
 

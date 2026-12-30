@@ -1,208 +1,116 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
-var upload = require('./multer');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const upload = require('./multer');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
 
-router.post(
-  '/submit_subcategory',
-  upload.single('picture'),
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
-    }
-    try {
-      pool.query(
-        'insert into subcategory (categoryid,subcategoryname, picture) values(?,?,?)',
-        [req.body.categoryid, req.body.subcategoryname, req.file.filename],
-        function (error, result) {
-          if (error) {
-            res.status(200).json({
-              status: false,
-              meassage: 'Server Error:Pls Contact Database Administrator...',
-            });
-            console.log(error);
-          } else {
-            res.status(200).json({
-              status: true,
-              message: 'Sub Category Submitted Successfully...',
-            });
-          }
-        },
-      );
-    } catch (e) {
-      console.log('Error: ', e);
-      res.status(200).json({
-        status: false,
-        message: 'Server Error: Please Contact Server Administrator...',
-      });
-    }
-  },
-);
-
-router.post('/edit_subcategory_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/submit_subcategory', upload.single('picture'), function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.categoryid || !req.body?.subcategoryname || !req.file) {
+      return res.status(400).json({ status: false, message: 'Category, name, and image are required.' });
+    }
     pool.query(
-      'UPDATE subcategory SET categoryid=?, subcategoryname=? WHERE subcategoryid=?',
-      [req.body.categoryid, req.body.subcategoryname, req.body.subcategoryid],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Sub Category Edited Successfully...',
-          });
-        }
+      'INSERT INTO subcategory (categoryid, subcategoryname, picture) VALUES (?, ?, ?)',
+      [req.body.categoryid, req.body.subcategoryname.trim(), req.file.filename],
+      function (error) {
+        if (error) return handleDbError(res, error, 'subcategory/submit_subcategory');
+        return res.status(200).json({ status: true, message: 'Sub-category submitted successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'subcategory/submit_subcategory');
   }
 });
 
-router.post(
-  '/edit_subcategory_picture',
-  upload.single('picture'),
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
-    }
-    try {
-      pool.query(
-        'update subcategory set picture=? where subcategoryid=?',
-        [req.file.filename, req.body.subcategoryid],
-        function (error, result) {
-          if (error) {
-            res.status(200).json({
-              status: false,
-              meassage: 'Server Error:Pls Contact Database Administrator...',
-            });
-            console.log(error);
-          } else {
-            res.status(200).json({
-              status: true,
-              message: 'Sub Category Icon Updated Successfully...',
-            });
-          }
-        },
-      );
-    } catch (e) {
-      console.log('Error: ', e);
-      res.status(200).json({
-        status: false,
-        message: 'Server Error: Please Contact Server Administrator...',
-      });
-    }
-  },
-);
-
-router.post('/delete_subcategory_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/edit_subcategory_data', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.subcategoryid || !req.body?.categoryid || !req.body?.subcategoryname) {
+      return res.status(400).json({ status: false, message: 'All fields are required.' });
+    }
     pool.query(
-      'delete from subcategory where subcategoryid=?',
+      'UPDATE subcategory SET categoryid = ?, subcategoryname = ? WHERE subcategoryid = ?',
+      [req.body.categoryid, req.body.subcategoryname.trim(), req.body.subcategoryid],
+      function (error) {
+        if (error) return handleDbError(res, error, 'subcategory/edit_subcategory_data');
+        return res.status(200).json({ status: true, message: 'Sub-category updated successfully.' });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'subcategory/edit_subcategory_data');
+  }
+});
+
+router.post('/edit_subcategory_picture', upload.single('picture'), function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    if (!req.body?.subcategoryid || !req.file) {
+      return res.status(400).json({ status: false, message: 'subcategoryid and image are required.' });
+    }
+    pool.query(
+      'UPDATE subcategory SET picture = ? WHERE subcategoryid = ?',
+      [req.file.filename, req.body.subcategoryid],
+      function (error) {
+        if (error) return handleDbError(res, error, 'subcategory/edit_subcategory_picture');
+        return res.status(200).json({ status: true, message: 'Sub-category icon updated successfully.' });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'subcategory/edit_subcategory_picture');
+  }
+});
+
+router.post('/delete_subcategory_data', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    if (!req.body?.subcategoryid) {
+      return res.status(400).json({ status: false, message: 'subcategoryid is required.' });
+    }
+    pool.query(
+      'DELETE FROM subcategory WHERE subcategoryid = ?',
       [req.body.subcategoryid],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Sub Category Deleted Successfully...',
-          });
-        }
+      function (error) {
+        if (error) return handleDbError(res, error, 'subcategory/delete_subcategory_data');
+        return res.status(200).json({ status: true, message: 'Sub-category deleted successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'subcategory/delete_subcategory_data');
   }
 });
 
-router.get('/display_all_subcategory', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.get('/display_all_subcategory', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
     pool.query(
-      'SELECT S.*, (SELECT C.categoryname FROM category C WHERE C.categoryid = S.categoryid) AS categoryname FROM subcategory S',
+      'SELECT S.*, C.categoryname FROM subcategory S LEFT JOIN category C ON C.categoryid = S.categoryid',
       function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
+        if (error) return handleDbError(res, error, 'subcategory/display_all_subcategory');
+        return res.status(200).json({ status: true, message: 'Success', data: result });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'subcategory/display_all_subcategory');
   }
 });
 
-router.post('/fetch_all_subcategory_by_categoryid', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/fetch_all_subcategory_by_categoryid', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.categoryid) {
+      return res.status(400).json({ status: false, message: 'categoryid is required.' });
+    }
     pool.query(
-      'SELECT subcategoryid, subcategoryname FROM subcategory where categoryid=?',
+      'SELECT subcategoryid, subcategoryname, categoryid FROM subcategory WHERE categoryid = ?',
       [req.body.categoryid],
       function (error, result) {
-        if (error) {
-          res.status(500).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
+        if (error) return handleDbError(res, error, 'subcategory/fetch_all_subcategory_by_categoryid');
+        return res.status(200).json({ status: true, message: 'Success', data: result });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(500).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'subcategory/fetch_all_subcategory_by_categoryid');
   }
 });
 
