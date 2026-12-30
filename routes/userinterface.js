@@ -1,356 +1,188 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+
+const PRODUCT_DETAIL_SELECT = `
+  SELECT PD.*,
+    P.productname,
+    P.description AS product_description,
+    P.picture AS product_picture,
+    PD.description AS pd_description,
+    PD.picture AS multi_picture,
+    C.categoryname,
+    S.subcategoryname,
+    B.brandname,
+    CON.concernname
+  FROM productdetails PD
+  INNER JOIN products P ON PD.productid = P.productid
+  LEFT JOIN category C ON C.categoryid = PD.categoryid
+  LEFT JOIN subcategory S ON S.subcategoryid = PD.subcategoryid
+  LEFT JOIN brands B ON B.brandid = PD.brandid
+  LEFT JOIN concerns CON ON CON.concernid = PD.concernid
+`;
 
 router.post('/show_all_banners', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+  if (!ensurePool(res)) return;
   try {
-    pool.query(
-      'select * from banners where bannertype=?',
-      [req.body.bannertype],
-      function (error, result) {
-        if (error) {
-          console.log(error);
-          res.status(200).json({
-            status: false,
-            message: 'Server Error:Pls Contact Database Administrator...',
-          });
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-          console.log(result);
-        }
-      },
-    );
-  } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
+    const bannertype = req.body?.bannertype;
+    const sql = bannertype
+      ? 'SELECT * FROM banners WHERE bannertype = ?'
+      : 'SELECT * FROM banners';
+    const params = bannertype ? [bannertype] : [];
+
+    pool.query(sql, params, function (error, result) {
+      if (error) return handleDbError(res, error, 'userinterface/show_all_banners');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/show_all_banners');
   }
 });
 
 router.get('/show_all_brands', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+  if (!ensurePool(res)) return;
   try {
-    pool.query(
-      'select * from brands where brandid!=0',
-      function (error, result) {
-        if (error) {
-          console.log(error);
-          res.status(200).json({
-            status: false,
-            message: 'Server Error:Pls Contact Database Administrator...',
-          });
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-          console.log(result);
-        }
-      },
-    );
-  } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
+    pool.query('SELECT * FROM brands WHERE brandid != 0', function (error, result) {
+      if (error) return handleDbError(res, error, 'userinterface/show_all_brands');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/show_all_brands');
+  }
+});
+
+router.get('/display_all_brands', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    pool.query('SELECT * FROM brands WHERE brandid != 0', function (error, result) {
+      if (error) return handleDbError(res, error, 'userinterface/display_all_brands');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
+    });
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/display_all_brands');
   }
 });
 
 router.get('/display_all_category', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+  if (!ensurePool(res)) return;
   try {
-    pool.query('select * from category', function (error, result) {
-      if (error) {
-        console.log(error);
-        res.status(200).json({
-          status: false,
-          message: 'Server Error:Pls Contact Database Administrator...',
-        });
-      } else {
-        res
-          .status(200)
-          .json({ status: true, message: 'Success', data: result });
-        console.log(result);
-      }
+    pool.query('SELECT * FROM category', function (error, result) {
+      if (error) return handleDbError(res, error, 'userinterface/display_all_category');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
   } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'userinterface/display_all_category');
   }
 });
 
-router.post('/fetch_all_subcategory_by_categoryid', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/fetch_all_subcategory_by_categoryid', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
-    pool.query(
-      'SELECT subcategoryid, subcategoryname FROM subcategory where categoryid=?',
-      [req.body.categoryid],
-      function (error, result) {
-        if (error) {
-          res.status(500).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
-      },
-    );
-  } catch (e) {
-    console.log('Error: ', e);
-    res.status(500).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
-  }
-});
-
-router.get('/display_all_brands', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
-  try {
-    pool.query(
-      'select * from brands where brandid!=0',
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
-      },
-    );
-  } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
-    });
-  }
-});
-
-router.post(
-  '/display_all_subcategory_by_categoryid',
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
+    const { categoryid } = req.body || {};
+    if (!categoryid) {
+      return res.status(400).json({ status: false, message: 'categoryid is required.' });
     }
-    try {
-      pool.query(
-        'SELECT * from subcategory where categoryid=?',
-        [req.body.categoryid],
-        function (error, result) {
-          if (error) {
-            res.status(500).json({
-              status: false,
-              meassage: 'Server Error:Pls Contact Database Administrator...',
-            });
-            console.log(error);
-          } else {
-            res
-              .status(200)
-              .json({ status: true, message: 'Success', data: result });
-            console.log(result);
-          }
-        },
-      );
-    } catch (e) {
-      console.log('Error: ', e);
-      res.status(500).json({
-        status: false,
-        message: 'Server Error: Please Contact Server Administrator...',
-      });
-    }
-  },
-);
-
-router.post('/display_all_product_details_by_offer', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
-  try {
     pool.query(
-      'select PD.*,P.*,PD.description as pd_description, PD.picture as multi_picture, (select C.categoryname from category C where C.categoryid=PD.categoryid )as categoryname, (select S.subcategoryname from subcategory S where S.subcategoryid=PD.subcategoryid) as subcategoryname,(select B.brandname from brands B where B.brandid=PD.brandid) as brandname,(select CON.concernname from concerns CON where CON.concernid=PD.concernid) as concernname from productdetails PD, products P where PD.productid=P.productid and PD.offertype=?',
-      [req.body.offertype],
+      'SELECT subcategoryid, subcategoryname, categoryid, picture FROM subcategory WHERE categoryid = ?',
+      [categoryid],
       function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            meassage: 'Server Error: Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
+        if (error)
+          return handleDbError(res, error, 'userinterface/fetch_all_subcategory_by_categoryid');
+        return res.status(200).json({ status: true, message: 'Success', data: result });
       },
     );
   } catch (e) {
-    console.log('Error: ', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
+    return handleServerError(res, e, 'userinterface/fetch_all_subcategory_by_categoryid');
+  }
+});
+
+router.post('/display_all_subcategory_by_categoryid', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    const { categoryid } = req.body || {};
+    if (!categoryid) {
+      return res.status(400).json({ status: false, message: 'categoryid is required.' });
+    }
+    pool.query(
+      'SELECT * FROM subcategory WHERE categoryid = ?',
+      [categoryid],
+      function (error, result) {
+        if (error)
+          return handleDbError(res, error, 'userinterface/display_all_subcategory_by_categoryid');
+        return res.status(200).json({ status: true, message: 'Success', data: result });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/display_all_subcategory_by_categoryid');
+  }
+});
+
+router.post('/display_all_product_details_by_offer', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    const offertype = (req.body?.offertype || '').trim();
+    const sql = offertype
+      ? `${PRODUCT_DETAIL_SELECT} WHERE LOWER(PD.offertype) = LOWER(?)`
+      : PRODUCT_DETAIL_SELECT;
+    const params = offertype ? [offertype] : [];
+
+    pool.query(sql, params, function (error, result) {
+      if (error)
+        return handleDbError(res, error, 'userinterface/display_all_product_details_by_offer');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/display_all_product_details_by_offer');
   }
 });
 
 router.get('/display_all_concerns', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+  if (!ensurePool(res)) return;
   try {
-    pool.query('select * from concerns', function (error, result) {
-      if (error) {
-        console.log(error);
-        res.status(200).json({
-          status: false,
-          message: 'Server Error:Pls Contact Database Administrator...',
-        });
-      } else {
-        res
-          .status(200)
-          .json({ status: true, message: 'Success', data: result });
-        console.log(result);
-      }
+    pool.query('SELECT * FROM concerns', function (error, result) {
+      if (error) return handleDbError(res, error, 'userinterface/display_all_concerns');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
   } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'userinterface/display_all_concerns');
   }
 });
 
-router.get('/display_all_category', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/display_all_productdetail_by_category', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
-    pool.query('select * from category', function (error, result) {
-      if (error) {
-        console.log(error);
-        res.status(200).json({
-          status: false,
-          message: 'Server Error:Pls Contact Database Administrator...',
-        });
-      } else {
-        res
-          .status(200)
-          .json({ status: true, message: 'Success', data: result });
-        console.log(result);
-      }
-    });
-  } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
-  }
-});
+    const rawCat = req.body?.categoryid;
+    const rawPat = req.body?.pattern;
+    const hasCat = rawCat !== undefined && rawCat !== null && String(rawCat).trim() !== '';
+    const hasPat = rawPat !== undefined && rawPat !== null && String(rawPat).trim() !== '';
 
-router.post('/fetch_all_subcategory_by_categoryid', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
-  try {
-    pool.query(
-      'SELECT subcategoryid, subcategoryname FROM subcategory where categoryid=?',
-      [req.body.categoryid],
-      function (error, result) {
-        if (error) {
-          res.status(500).json({
-            status: false,
-            meassage: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Success', data: result });
-        }
-      },
-    );
-  } catch (e) {
-    console.log('Error: ', e);
-    res.status(500).json({
-      status: false,
-      message: 'Server Error: Please Contact Server Administrator...',
+    let sql = PRODUCT_DETAIL_SELECT;
+    const conditions = [];
+    const params = [];
+
+    if (hasCat) {
+      conditions.push('PD.categoryid = ?');
+      params.push(rawCat);
+    }
+    if (hasPat) {
+      const pat = `%${String(rawPat).trim()}%`;
+      conditions.push('(P.productname LIKE ? OR PD.productsubname LIKE ? OR B.brandname LIKE ?)');
+      params.push(pat, pat, pat);
+    }
+
+    if (conditions.length > 0) {
+      sql += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+    pool.query(sql, params, function (error, result) {
+      if (error)
+        return handleDbError(res, error, 'userinterface/display_all_productdetail_by_category');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
+  } catch (e) {
+    return handleServerError(res, e, 'userinterface/display_all_productdetail_by_category');
   }
 });
-router.post(
-  '/display_all_productdetail_by_category',
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
-    }
-    try {
-      console.log('Filter', req.body);
-      var pat = '%' + req.body.pattern + '%';
-      pool.query(
-        'select P.*,PR.*,P.picture as multi_picture, P.description as pd_description,(select C.categoryname from category C where C.categoryid=P.categoryid )as categoryname, (select S.subcategoryname from subcategory S where S.subcategoryid=P.subcategoryid) as subcategoryname,(select B.brandname from brands B where B.brandid=P.brandid)as brandname,(select Con.concernname from concerns Con where Con.concernid=P.concernid)as concernname from productdetails P,products PR  where (P.productid=PR.productid and P.categoryid=PR.categoryid and P.brandid=PR.brandid and P.subcategoryid=PR.subcategoryid) and (P.categoryid=? or PR.productname  like ?)',
-        [req.body.categoryid, pat],
-        function (error, result) {
-          if (error) {
-            console.log(error);
-            res.status(200).json({
-              status: false,
-              message: 'Server Error Pls Contact Database Administrator....',
-            });
-          } else {
-            console.log(result);
-            res
-              .status(200)
-              .json({ status: true, message: 'Success', data: result });
-          }
-        },
-      );
-    } catch (e) {
-      res.status(200).json({
-        status: false,
-        message: 'Server Error : Pls Contact Server Administrator..... ',
-      });
-    }
-  },
-);
 
 module.exports = router;

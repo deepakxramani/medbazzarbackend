@@ -1,177 +1,103 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
-var upload = require('./multer');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const upload = require('./multer');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
 
-/* GET home page. */
-router.post(
-  '/submit_concern_details',
-  upload.single('picture'),
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
+router.post('/submit_concern_details', upload.single('picture'), function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    if (!req.body?.concernname || !req.file) {
+      return res.status(400).json({ status: false, message: 'Concern name and icon are required.' });
     }
-    try {
-      pool.query(
-        'insert into concerns (concernname,picture) values(?,?)',
-        [req.body.concernname, req.file.filename],
-        function (error, result) {
-          if (error) {
-            console.log(error);
-            res.status(200).json({
-              status: false,
-              message: 'Server Error:Pls Contact Database Administrator...',
-            });
-          } else {
-            res.status(200).json({
-              status: true,
-              message: 'Concern Details Submitted Successfully...',
-              data: result,
-            });
-          }
-        },
-      );
-    } catch (e) {
-      console.log('Error:', e);
-      res.status(200).json({
-        status: false,
-        message: 'Server Error:Pls Contact Server Administrator...',
-      });
-    }
-  },
-);
+    pool.query(
+      'INSERT INTO concerns (concernname, picture) VALUES (?, ?)',
+      [req.body.concernname.trim(), req.file.filename],
+      function (error, result) {
+        if (error) return handleDbError(res, error, 'concern/submit_concern_details');
+        return res.status(200).json({
+          status: true,
+          message: 'Concern details submitted successfully.',
+          data: result,
+        });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'concern/submit_concern_details');
+  }
+});
 
 router.get('/display_all_concerns', function (req, res) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+  if (!ensurePool(res)) return;
   try {
-    pool.query('select * from concerns', function (error, result) {
-      if (error) {
-        console.log(error);
-        res.status(200).json({
-          status: false,
-          message: 'Server Error:Pls Contact Database Administrator...',
-        });
-      } else {
-        res
-          .status(200)
-          .json({ status: true, message: 'Success', data: result });
-        console.log(result);
-      }
+    pool.query('SELECT * FROM concerns', function (error, result) {
+      if (error) return handleDbError(res, error, 'concern/display_all_concerns');
+      return res.status(200).json({ status: true, message: 'Success', data: result });
     });
   } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'concern/display_all_concerns');
   }
 });
 
-router.post('/edit_concern_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/edit_concern_data', function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.concernid || !req.body?.concernname) {
+      return res.status(400).json({ status: false, message: 'concernid and concernname are required.' });
+    }
     pool.query(
-      'update concerns set concernname=? where concernid=?',
-      [req.body.concernname, req.body.concernid],
-      function (error, result) {
-        if (error) {
-          res.status(200).json({
-            status: false,
-            message: 'Server Error:Pls Contact Database Administrator...',
-          });
-          console.log(error);
-        } else {
-          res
-            .status(200)
-            .json({ status: true, message: 'Concern Updated Successfully...' });
-        }
+      'UPDATE concerns SET concernname = ? WHERE concernid = ?',
+      [req.body.concernname.trim(), req.body.concernid],
+      function (error) {
+        if (error) return handleDbError(res, error, 'concern/edit_concern_data');
+        return res.status(200).json({ status: true, message: 'Concern updated successfully.' });
       },
     );
   } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'concern/edit_concern_data');
   }
 });
 
-router.post(
-  '/edit_concern_picture',
-  upload.single('picture'),
-  function (req, res, next) {
-    if (!pool) {
-      console.log('DB not available, skipping query');
-      return;
-    }
-    try {
-      pool.query(
-        'update concerns set picture=? where concernid=?',
-        [req.file.filename, req.body.concernid],
-        function (error, result) {
-          if (error) {
-            res.status(200).json({
-              status: false,
-              message: 'Server Error:Pls Contact Database Administrator...',
-            });
-            console.log(error);
-          } else {
-            res.status(200).json({
-              status: true,
-              message: 'Picture Updated Successfully...',
-            });
-          }
-        },
-      );
-    } catch (e) {
-      console.log('Error:', e);
-      res.status(200).json({
-        status: false,
-        message: 'Server Error:Pls Contact Server Administrator...',
-      });
-    }
-  },
-);
-
-router.post('/delete_concern_data', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/edit_concern_picture', upload.single('picture'), function (req, res) {
+  if (!ensurePool(res)) return;
   try {
+    if (!req.body?.concernid || !req.file) {
+      return res.status(400).json({ status: false, message: 'concernid and icon are required.' });
+    }
     pool.query(
-      'delete from concerns where concernid=?',
+      'UPDATE concerns SET picture = ? WHERE concernid = ?',
+      [req.file.filename, req.body.concernid],
+      function (error) {
+        if (error) return handleDbError(res, error, 'concern/edit_concern_picture');
+        return res.status(200).json({ status: true, message: 'Picture updated successfully.' });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'concern/edit_concern_picture');
+  }
+});
+
+router.post('/delete_concern_data', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    if (!req.body?.concernid) {
+      return res.status(400).json({ status: false, message: 'concernid is required.' });
+    }
+    pool.query(
+      'DELETE FROM concerns WHERE concernid = ?',
       [req.body.concernid],
       function (error, result) {
-        if (error) {
-          console.log(error);
-          res.status(200).json({
-            status: false,
-            message: 'Server Error:Pls Contact Database Administrator...',
-          });
-        } else {
-          res.status(200).json({
-            status: true,
-            message: 'Category Deleted Successfully...',
-            data: result,
-          });
-          // console.log(result)
-        }
+        if (error) return handleDbError(res, error, 'concern/delete_concern_data');
+        return res.status(200).json({
+          status: true,
+          message: 'Concern deleted successfully.',
+          data: result,
+        });
       },
     );
   } catch (e) {
-    console.log('Error:', e);
-    res.status(200).json({
-      status: false,
-      message: 'Server Error:Pls Contact Server Administrator...',
-    });
+    return handleServerError(res, e, 'concern/delete_concern_data');
   }
 });
+
 module.exports = router;
