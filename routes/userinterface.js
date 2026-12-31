@@ -86,6 +86,8 @@ router.get("/display_all_category", async function (req, res) {
     const cached = await safeGet("categories");
     if (cached) {
       console.log("CACHE HIT - served from Redis!");
+      res.set("X-Cache", "HIT");
+      res.set("Cache-Control", "public, max-age=300");
       return res
         .status(200)
         .json({ status: true, message: "Success", data: cached });
@@ -99,6 +101,8 @@ router.get("/display_all_category", async function (req, res) {
 
       // 3. Save in Redis for 60 seconds (EX = expire)
       await safeSet("categories", result, 1800);
+      res.set("X-Cache", "MISS");
+      res.set("Cache-Control", "public, max-age=300");
 
       return res
         .status(200)
