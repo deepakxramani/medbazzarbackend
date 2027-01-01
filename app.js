@@ -25,6 +25,7 @@ var concernsRouter = require("./routes/concern");
 var userInterfaceRouter = require("./routes/userinterface");
 var authRoutes = require("./routes/auth");
 const cartRouter = require("./routes/cart");
+const wishlistRouter = require("./routes/wishlist");
 
 var app = express();
 
@@ -99,6 +100,7 @@ app.get("/health", async function (req, res) {
 // Routes
 app.use("/users", usersRouter);
 app.use("/cart", cartRouter);
+app.use("/wishlist", wishlistRouter);
 app.use("/category", categoryRouter);
 app.use("/brands", brandsRouter);
 app.use("/subcategory", subcategoryRouter);
