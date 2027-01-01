@@ -96,15 +96,23 @@ app.use("/brands", brandsRouter);
 app.use("/subcategory", subcategoryRouter);
 app.use("/products", productsRouter);
 app.use("/productdetails", productDetailsRouter);
-app.use("/admin", adminRouter);
 app.use("/banner", bannersRouter);
 app.use("/concern", concernsRouter);
 app.use(
   "/userinterface",
-  rateLimiter({ maxRequests: 10, windowSeconds: 60 }),
+  rateLimiter({ maxRequests: 100, windowSeconds: 60 }),
   userInterfaceRouter,
 );
-app.use("/auth", authRoutes);
+app.use(
+  "/admin",
+  rateLimiter({ maxRequests: 5, windowSeconds: 60 }),
+  adminRouter,
+);
+app.use(
+  "/auth",
+  rateLimiter({ maxRequests: 5, windowSeconds: 60 }),
+  authRoutes,
+);
 
 // Catch 404
 app.use(function (req, res, next) {
