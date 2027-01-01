@@ -11,12 +11,47 @@ const OTP_TTL_SECONDS = 300; // 5 minutes
 const MAX_OTP_ATTEMPTS = 3;
 
 const transporter = nodemailer.createTransport({
-  service: "gmail",
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false, // STARTTLS on 587
+  family: 4, // Force IPv4 (Render containers lack outbound IPv6 -> avoids ENETUNREACH)
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 10000,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASSWORD,
   },
 });
+
+async function sendOtpEmail({ to, subject, html }) {
+  // Option 1: HTTPS Email API (Resend) — works on Render Free Tier (port 443 is never blocked!)
+  if (process.env.RESEND_API_KEY) {
+    const from = process.env.RESEND_FROM || "MedBazzar <onboarding@resend.dev>";
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to: [to], subject, html }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      throw new Error(`Resend API ${response.status}: ${errText}`);
+    }
+    return;
+  }
+
+  // Option 2: Gmail SMTP (works locally and on hosts that allow outbound SMTP)
+  await transporter.sendMail({
+    from: `"MedBazzar" <${process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+  });
+}
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,7 +77,7 @@ router.post("/send-otp", async (req, res) => {
       message: "Please enter a valid email address.",
     });
   }
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
+  if (!process.env.RESEND_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD)) {
     return res.status(503).json({
       status: false,
       message: "Email service is not configured.",
@@ -72,9 +107,8 @@ router.post("/send-otp", async (req, res) => {
     await safeSet(otpKey, otp, OTP_TTL_SECONDS);
     await safeDel(attemptsKey);
 
-    // Send OTP via Gmail SMTP
-    await transporter.sendMail({
-      from: `"MedBazzar" <${process.env.EMAIL_USER}>`,
+    // Send OTP via HTTPS API (Resend) or Gmail SMTP fallback
+    await sendOtpEmail({
       to: email,
       subject: "Your MedBazzar Verification Code",
       html: `
@@ -102,6 +136,8 @@ router.post("/send-otp", async (req, res) => {
       message: "OTP sent to your email address.",
     });
   } catch (error) {
+    // Clean up OTP if email delivery failed
+    await safeDel(`otp:${email}`);
     console.error("[auth/send-otp] Error:", error?.message || error);
     return res.status(500).json({
       status: false,
