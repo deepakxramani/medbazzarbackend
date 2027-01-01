@@ -65,6 +65,12 @@ app.use(
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: [
+      "X-Cache",
+      "X-RateLimit-Limit",
+      "X-RateLimit-Remaining",
+      "Retry-After",
+    ],
   }),
 );
 
@@ -100,17 +106,17 @@ app.use("/banner", bannersRouter);
 app.use("/concern", concernsRouter);
 app.use(
   "/userinterface",
-  rateLimiter({ maxRequests: 100, windowSeconds: 60 }),
+  rateLimiter({ maxRequests: 100, windowSeconds: 60, keyPrefix: "api" }),
   userInterfaceRouter,
 );
 app.use(
   "/admin",
-  rateLimiter({ maxRequests: 5, windowSeconds: 60 }),
+  rateLimiter({ maxRequests: 5, windowSeconds: 60, keyPrefix: "admin" }),
   adminRouter,
 );
 app.use(
   "/auth",
-  rateLimiter({ maxRequests: 5, windowSeconds: 60 }),
+  rateLimiter({ maxRequests: 5, windowSeconds: 60, keyPrefix: "auth" }),
   authRoutes,
 );
 
