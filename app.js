@@ -6,6 +6,7 @@ var cookieParser = require("cookie-parser");
 var logger = require("morgan");
 var cors = require("cors");
 const rateLimiter = require("./routes/ratelimiter");
+const { checkRedisHealth } = require("./routes/redis");
 var multer = require("multer");
 var pool = require("./routes/pool");
 var checkDbHealth =
@@ -88,11 +89,12 @@ app.use(express.static(path.join(__dirname, "public"), { maxAge: "7d" }));
 
 // Health check endpoint (safe diagnostics, no secrets leaked)
 app.get("/health", async function (req, res) {
-  const db = await checkDbHealth();
+  const [db, redis] = await Promise.all([checkDbHealth(), checkRedisHealth()]);
   res.status(db.connected ? 200 : 503).json({
     status: db.connected ? "ok" : "degraded",
     db: db.connected ? "connected" : "disconnected",
     ...(db.code ? { dbErrorCode: db.code } : {}),
+    redis,
     timestamp: new Date().toISOString(),
   });
 });

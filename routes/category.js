@@ -1,10 +1,18 @@
 const express = require("express");
-const { safeDel } = require("./redis");
 const router = express.Router();
 const pool = require("./pool");
 const upload = require("./multer");
-const { ensurePool, handleDbError, handleServerError } = require("./helpers");
+const { getOrSetCache, safeDelPrefix } = require("./redis");
+const { ensurePool, handleDbError } = require("./helpers");
 const { requireAdmin } = require("./authMiddleware");
+
+const invalidateCategoryCaches = () =>
+  Promise.all([
+    safeDelPrefix("categories:"),
+    safeDelPrefix("subcategories:"),
+    safeDelPrefix("products:"),
+    safeDelPrefix("productdetails:"),
+  ]);
 
 router.post(
   "/submit_category",
@@ -19,22 +27,18 @@ router.post(
           message: "Category name and image are required.",
         });
       }
-      pool.query(
-        "INSERT INTO category (categoryname, picture) VALUES (?, ?)",
-        [req.body.categoryname.trim(), req.file.filename],
-        async function (error) {
-          if (error)
-            return handleDbError(res, error, "category/submit_category");
-          // instead of await redis.del('categories'):
-          await safeDel("categories");
-          return res.status(200).json({
-            status: true,
-            message: "Category submitted successfully.",
-          });
-        },
-      );
+      await pool
+        .promise()
+        .query("INSERT INTO category (categoryname, picture) VALUES (?, ?)", [
+          req.body.categoryname.trim(),
+          req.file.filename,
+        ]);
+      await invalidateCategoryCaches();
+      return res
+        .status(200)
+        .json({ status: true, message: "Category submitted successfully." });
     } catch (e) {
-      return handleServerError(res, e, "category/submit_category");
+      return handleDbError(res, e, "category/submit_category");
     }
   },
 );
@@ -48,21 +52,18 @@ router.post("/edit_category_data", requireAdmin, async function (req, res) {
         message: "categoryid and categoryname are required.",
       });
     }
-    pool.query(
-      "UPDATE category SET categoryname = ? WHERE categoryid = ?",
-      [req.body.categoryname.trim(), req.body.categoryid],
-      async function (error) {
-        if (error)
-          return handleDbError(res, error, "category/edit_category_data");
-        // instead of await redis.del('categories'):
-        await safeDel("categories");
-        return res
-          .status(200)
-          .json({ status: true, message: "Category updated successfully." });
-      },
-    );
+    await pool
+      .promise()
+      .query("UPDATE category SET categoryname = ? WHERE categoryid = ?", [
+        req.body.categoryname.trim(),
+        req.body.categoryid,
+      ]);
+    await invalidateCategoryCaches();
+    return res
+      .status(200)
+      .json({ status: true, message: "Category updated successfully." });
   } catch (e) {
-    return handleServerError(res, e, "category/edit_category_data");
+    return handleDbError(res, e, "category/edit_category_data");
   }
 });
 
@@ -79,21 +80,18 @@ router.post(
           message: "categoryid and image are required.",
         });
       }
-      pool.query(
-        "UPDATE category SET picture = ? WHERE categoryid = ?",
-        [req.file.filename, req.body.categoryid],
-        async function (error) {
-          if (error)
-            return handleDbError(res, error, "category/edit_category_picture");
-          // instead of await redis.del('categories'):
-          await safeDel("categories");
-          return res
-            .status(200)
-            .json({ status: true, message: "Picture updated successfully." });
-        },
-      );
+      await pool
+        .promise()
+        .query("UPDATE category SET picture = ? WHERE categoryid = ?", [
+          req.file.filename,
+          req.body.categoryid,
+        ]);
+      await invalidateCategoryCaches();
+      return res
+        .status(200)
+        .json({ status: true, message: "Picture updated successfully." });
     } catch (e) {
-      return handleServerError(res, e, "category/edit_category_picture");
+      return handleDbError(res, e, "category/edit_category_picture");
     }
   },
 );
@@ -106,33 +104,35 @@ router.post("/delete_category_data", requireAdmin, async function (req, res) {
         .status(400)
         .json({ status: false, message: "categoryid is required." });
     }
-    pool.query(
-      "DELETE FROM category WHERE categoryid = ?",
-      [req.body.categoryid],
-      async function (error, result) {
-        if (error)
-          return handleDbError(res, error, "category/delete_category_data");
-        // instead of await redis.del('categories'):
-        await safeDel("categories");
-        return res.status(200).json({
-          status: true,
-          message: "Category deleted successfully.",
-          data: result,
-        });
-      },
-    );
+    const [result] = await pool
+      .promise()
+      .query("DELETE FROM category WHERE categoryid = ?", [
+        req.body.categoryid,
+      ]);
+    await invalidateCategoryCaches();
+    return res.status(200).json({
+      status: true,
+      message: "Category deleted successfully.",
+      data: result,
+    });
   } catch (e) {
-    return handleServerError(res, e, "category/delete_category_data");
+    return handleDbError(res, e, "category/delete_category_data");
   }
 });
 
 router.get("/display_all_category", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const [result] = await pool.promise().query("SELECT * FROM category");
-    return res
-      .status(200)
-      .json({ status: true, message: "Success", data: result });
+    const { data, cacheStatus } = await getOrSetCache(
+      "categories:all",
+      1800,
+      async () => {
+        const [rows] = await pool.promise().query("SELECT * FROM category");
+        return rows;
+      },
+    );
+    res.set("X-Cache", cacheStatus);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
     return handleDbError(res, e, "category/display_all_category");
   }

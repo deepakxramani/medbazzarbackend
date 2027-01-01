@@ -1,8 +1,10 @@
 const express = require("express");
-const { safeGet, safeSet, redis } = require("./redis");
 const router = express.Router();
 const pool = require("./pool");
+const { getOrSetCache } = require("./redis");
 const { ensurePool, handleDbError, handleServerError } = require("./helpers");
+
+const PUBLIC_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300";
 
 const PRODUCT_DETAIL_SELECT = `
   SELECT PD.*,
@@ -23,97 +25,76 @@ const PRODUCT_DETAIL_SELECT = `
   LEFT JOIN concerns CON ON CON.concernid = PD.concernid
 `;
 
-router.post("/show_all_banners", function (req, res) {
+const queryAsync = async (sql, params = []) => {
+  const [rows] = await pool.promise().query(sql, params);
+  return rows;
+};
+
+router.post("/show_all_banners", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const bannertype = req.body?.bannertype;
+    const bannertype = String(req.body?.bannertype || "").trim();
+    const key = `banners:${bannertype.toLowerCase() || "all"}`;
     const sql = bannertype
       ? "SELECT * FROM banners WHERE bannertype = ?"
       : "SELECT * FROM banners";
     const params = bannertype ? [bannertype] : [];
 
-    pool.query(sql, params, function (error, result) {
-      if (error)
-        return handleDbError(res, error, "userinterface/show_all_banners");
-      return res
-        .status(200)
-        .json({ status: true, message: "Success", data: result });
-    });
+    const { data, cacheStatus } = await getOrSetCache(key, 900, () =>
+      queryAsync(sql, params),
+    );
+    res.set("X-Cache", cacheStatus);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(res, e, "userinterface/show_all_banners");
+    return handleDbError(res, e, "userinterface/show_all_banners");
   }
 });
 
-router.get("/show_all_brands", function (req, res) {
+router.get("/show_all_brands", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    pool.query(
-      "SELECT * FROM brands WHERE brandid != 0",
-      function (error, result) {
-        if (error)
-          return handleDbError(res, error, "userinterface/show_all_brands");
-        return res
-          .status(200)
-          .json({ status: true, message: "Success", data: result });
-      },
+    const { data, cacheStatus } = await getOrSetCache("brands:all", 1800, () =>
+      queryAsync("SELECT * FROM brands WHERE brandid != 0"),
     );
+    res.set("X-Cache", cacheStatus);
+    res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(res, e, "userinterface/show_all_brands");
+    return handleDbError(res, e, "userinterface/show_all_brands");
   }
 });
 
-router.get("/display_all_brands", function (req, res) {
+router.get("/display_all_brands", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    pool.query(
-      "SELECT * FROM brands WHERE brandid != 0",
-      function (error, result) {
-        if (error)
-          return handleDbError(res, error, "userinterface/display_all_brands");
-        return res
-          .status(200)
-          .json({ status: true, message: "Success", data: result });
-      },
+    const { data, cacheStatus } = await getOrSetCache("brands:all", 1800, () =>
+      queryAsync("SELECT * FROM brands WHERE brandid != 0"),
     );
+    res.set("X-Cache", cacheStatus);
+    res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(res, e, "userinterface/display_all_brands");
+    return handleDbError(res, e, "userinterface/display_all_brands");
   }
 });
 
 router.get("/display_all_category", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const cached = await safeGet("categories");
-    if (cached) {
-      console.log("CACHE HIT - served from Redis!");
-      res.set("X-Cache", "HIT");
-      res.set("Cache-Control", "public, max-age=300");
-      return res
-        .status(200)
-        .json({ status: true, message: "Success", data: cached });
-    }
-
-    // 2. Not in Redis -> ask MySQL/TiDB (the back room)
-    console.log("CACHE MISS - asking database...");
-    pool.query("SELECT * FROM category", async function (error, result) {
-      if (error)
-        return handleDbError(res, error, "userinterface/display_all_category");
-
-      // 3. Save in Redis for 60 seconds (EX = expire)
-      await safeSet("categories", result, 1800);
-      res.set("X-Cache", "MISS");
-      res.set("Cache-Control", "public, max-age=300");
-
-      return res
-        .status(200)
-        .json({ status: true, message: "Success", data: result });
-    });
+    const { data, cacheStatus } = await getOrSetCache(
+      "categories:all",
+      1800,
+      () => queryAsync("SELECT * FROM category"),
+    );
+    res.set("X-Cache", cacheStatus);
+    res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(res, e, "userinterface/display_all_category");
+    return handleDbError(res, e, "userinterface/display_all_category");
   }
 });
 
-router.post("/fetch_all_subcategory_by_categoryid", function (req, res) {
+router.post("/fetch_all_subcategory_by_categoryid", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const { categoryid } = req.body || {};
@@ -122,23 +103,17 @@ router.post("/fetch_all_subcategory_by_categoryid", function (req, res) {
         .status(400)
         .json({ status: false, message: "categoryid is required." });
     }
-    pool.query(
-      "SELECT subcategoryid, subcategoryname, categoryid, picture FROM subcategory WHERE categoryid = ?",
-      [categoryid],
-      function (error, result) {
-        if (error)
-          return handleDbError(
-            res,
-            error,
-            "userinterface/fetch_all_subcategory_by_categoryid",
-          );
-        return res
-          .status(200)
-          .json({ status: true, message: "Success", data: result });
-      },
+    const key = `subcategories:fetch:${categoryid}`;
+    const { data, cacheStatus } = await getOrSetCache(key, 1800, () =>
+      queryAsync(
+        "SELECT subcategoryid, subcategoryname, categoryid, picture FROM subcategory WHERE categoryid = ?",
+        [categoryid],
+      ),
     );
+    res.set("X-Cache", cacheStatus);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(
+    return handleDbError(
       res,
       e,
       "userinterface/fetch_all_subcategory_by_categoryid",
@@ -146,61 +121,54 @@ router.post("/fetch_all_subcategory_by_categoryid", function (req, res) {
   }
 });
 
-router.post("/display_all_subcategory_by_categoryid", function (req, res) {
-  if (!ensurePool(res)) return;
-  try {
-    const { categoryid } = req.body || {};
-    if (!categoryid) {
-      return res
-        .status(400)
-        .json({ status: false, message: "categoryid is required." });
-    }
-    pool.query(
-      "SELECT * FROM subcategory WHERE categoryid = ?",
-      [categoryid],
-      function (error, result) {
-        if (error)
-          return handleDbError(
-            res,
-            error,
-            "userinterface/display_all_subcategory_by_categoryid",
-          );
+router.post(
+  "/display_all_subcategory_by_categoryid",
+  async function (req, res) {
+    if (!ensurePool(res)) return;
+    try {
+      const { categoryid } = req.body || {};
+      if (!categoryid) {
         return res
-          .status(200)
-          .json({ status: true, message: "Success", data: result });
-      },
-    );
-  } catch (e) {
-    return handleServerError(
-      res,
-      e,
-      "userinterface/display_all_subcategory_by_categoryid",
-    );
-  }
-});
+          .status(400)
+          .json({ status: false, message: "categoryid is required." });
+      }
+      const key = `subcategories:all:${categoryid}`;
+      const { data, cacheStatus } = await getOrSetCache(key, 1800, () =>
+        queryAsync("SELECT * FROM subcategory WHERE categoryid = ?", [
+          categoryid,
+        ]),
+      );
+      res.set("X-Cache", cacheStatus);
+      return res.status(200).json({ status: true, message: "Success", data });
+    } catch (e) {
+      return handleDbError(
+        res,
+        e,
+        "userinterface/display_all_subcategory_by_categoryid",
+      );
+    }
+  },
+);
 
-router.post("/display_all_product_details_by_offer", function (req, res) {
+router.post("/display_all_product_details_by_offer", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const offertype = (req.body?.offertype || "").trim();
+    const offertype = String(req.body?.offertype || "")
+      .trim()
+      .toLowerCase();
+    const key = `products:offer:${offertype || "all"}`;
     const sql = offertype
       ? `${PRODUCT_DETAIL_SELECT} WHERE LOWER(PD.offertype) = LOWER(?)`
       : PRODUCT_DETAIL_SELECT;
     const params = offertype ? [offertype] : [];
 
-    pool.query(sql, params, function (error, result) {
-      if (error)
-        return handleDbError(
-          res,
-          error,
-          "userinterface/display_all_product_details_by_offer",
-        );
-      return res
-        .status(200)
-        .json({ status: true, message: "Success", data: result });
-    });
+    const { data, cacheStatus } = await getOrSetCache(key, 600, () =>
+      queryAsync(sql, params),
+    );
+    res.set("X-Cache", cacheStatus);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(
+    return handleDbError(
       res,
       e,
       "userinterface/display_all_product_details_by_offer",
@@ -208,18 +176,19 @@ router.post("/display_all_product_details_by_offer", function (req, res) {
   }
 });
 
-router.get("/display_all_concerns", function (req, res) {
+router.get("/display_all_concerns", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    pool.query("SELECT * FROM concerns", function (error, result) {
-      if (error)
-        return handleDbError(res, error, "userinterface/display_all_concerns");
-      return res
-        .status(200)
-        .json({ status: true, message: "Success", data: result });
-    });
+    const { data, cacheStatus } = await getOrSetCache(
+      "concerns:all",
+      1800,
+      () => queryAsync("SELECT * FROM concerns"),
+    );
+    res.set("X-Cache", cacheStatus);
+    res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
-    return handleServerError(res, e, "userinterface/display_all_concerns");
+    return handleDbError(res, e, "userinterface/display_all_concerns");
   }
 });
 
@@ -234,6 +203,7 @@ router.post(
         rawCat !== undefined && rawCat !== null && String(rawCat).trim() !== "";
       const hasPat =
         rawPat !== undefined && rawPat !== null && String(rawPat).trim() !== "";
+      const cleanPat = hasPat ? String(rawPat).trim().toLowerCase() : "";
 
       let sql = PRODUCT_DETAIL_SELECT;
       const conditions = [];
@@ -255,17 +225,16 @@ router.post(
         sql += ` WHERE ${conditions.join(" AND ")}`;
       }
 
-      pool.query(sql, params, function (error, result) {
-        if (error)
-          return handleDbError(
-            res,
-            error,
-            "userinterface/display_all_productdetail_by_category",
-          );
-        return res
-          .status(200)
-          .json({ status: true, message: "Success", data: result });
-      });
+      // Skip caching very long arbitrary search strings to prevent Redis memory bloat
+      const shouldCache = cleanPat.length <= 32;
+      const key = `products:filter:cat=${hasCat ? rawCat : "all"}:q=${cleanPat || "none"}`;
+
+      const { data, cacheStatus } = shouldCache
+        ? await getOrSetCache(key, 300, () => queryAsync(sql, params))
+        : { data: await queryAsync(sql, params), cacheStatus: "BYPASS" };
+
+      res.set("X-Cache", cacheStatus);
+      return res.status(200).json({ status: true, message: "Success", data });
     } catch (e) {
       return handleServerError(
         res,
