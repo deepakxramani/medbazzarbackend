@@ -1,5 +1,5 @@
 const express = require("express");
-const { redis, safeDel } = require("./redis");
+const { safeDel } = require("./redis");
 const router = express.Router();
 const pool = require("./pool");
 const upload = require("./multer");
@@ -126,12 +126,12 @@ router.post("/delete_category_data", async function (req, res) {
 router.get("/display_all_category", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const result = pool.query("SELECT * FROM category");
+    const [result] = await pool.promise().query("SELECT * FROM category");
     return res
       .status(200)
       .json({ status: true, message: "Success", data: result });
   } catch (e) {
-    return handleServerError(res, e, "category/display_all_category");
+    return handleDbError(res, e, "category/display_all_category");
   }
 });
 
