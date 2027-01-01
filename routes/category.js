@@ -17,7 +17,7 @@ router.post(
           message: "Category name and image are required.",
         });
       }
-      await pool.query(
+      pool.query(
         "INSERT INTO category (categoryname, picture) VALUES (?, ?)",
         [req.body.categoryname.trim(), req.file.filename],
         async function (error) {
@@ -46,7 +46,7 @@ router.post("/edit_category_data", async function (req, res) {
         message: "categoryid and categoryname are required.",
       });
     }
-    await pool.query(
+    pool.query(
       "UPDATE category SET categoryname = ? WHERE categoryid = ?",
       [req.body.categoryname.trim(), req.body.categoryid],
       async function (error) {
@@ -76,7 +76,7 @@ router.post(
           message: "categoryid and image are required.",
         });
       }
-      await pool.query(
+      pool.query(
         "UPDATE category SET picture = ? WHERE categoryid = ?",
         [req.file.filename, req.body.categoryid],
         async function (error) {
@@ -103,7 +103,7 @@ router.post("/delete_category_data", async function (req, res) {
         .status(400)
         .json({ status: false, message: "categoryid is required." });
     }
-    await pool.query(
+    pool.query(
       "DELETE FROM category WHERE categoryid = ?",
       [req.body.categoryid],
       async function (error, result) {
@@ -126,7 +126,7 @@ router.post("/delete_category_data", async function (req, res) {
 router.get("/display_all_category", async function (req, res) {
   if (!ensurePool(res)) return;
   try {
-    const result = await pool.query("SELECT * FROM category");
+    const result = pool.query("SELECT * FROM category");
     return res
       .status(200)
       .json({ status: true, message: "Success", data: result });
