@@ -30,10 +30,12 @@ const queryAsync = async (sql, params = []) => {
   return rows;
 };
 
-router.post("/show_all_banners", async function (req, res) {
+async function handleShowAllBanners(req, res) {
   if (!ensurePool(res)) return;
   try {
-    const bannertype = String(req.body?.bannertype || "").trim();
+    const bannertype = String(
+      req.query?.bannertype || req.body?.bannertype || "",
+    ).trim();
     const key = `banners:${bannertype.toLowerCase() || "all"}`;
     const sql = bannertype
       ? "SELECT * FROM banners WHERE bannertype = ?"
@@ -44,11 +46,17 @@ router.post("/show_all_banners", async function (req, res) {
       queryAsync(sql, params),
     );
     res.set("X-Cache", cacheStatus);
+    if (req.method === "GET") {
+      res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    }
     return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
     return handleDbError(res, e, "userinterface/show_all_banners");
   }
-});
+}
+
+router.get("/show_all_banners", handleShowAllBanners);
+router.post("/show_all_banners", handleShowAllBanners);
 
 router.get("/show_all_brands", async function (req, res) {
   if (!ensurePool(res)) return;
@@ -150,10 +158,10 @@ router.post(
   },
 );
 
-router.post("/display_all_product_details_by_offer", async function (req, res) {
+async function handleProductsByOffer(req, res) {
   if (!ensurePool(res)) return;
   try {
-    const offertype = String(req.body?.offertype || "")
+    const offertype = String(req.query?.offertype || req.body?.offertype || "")
       .trim()
       .toLowerCase();
     const key = `products:offer:${offertype || "all"}`;
@@ -166,6 +174,9 @@ router.post("/display_all_product_details_by_offer", async function (req, res) {
       queryAsync(sql, params),
     );
     res.set("X-Cache", cacheStatus);
+    if (req.method === "GET") {
+      res.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+    }
     return res.status(200).json({ status: true, message: "Success", data });
   } catch (e) {
     return handleDbError(
@@ -174,7 +185,10 @@ router.post("/display_all_product_details_by_offer", async function (req, res) {
       "userinterface/display_all_product_details_by_offer",
     );
   }
-});
+}
+
+router.get("/display_all_product_details_by_offer", handleProductsByOffer);
+router.post("/display_all_product_details_by_offer", handleProductsByOffer);
 
 router.get("/display_all_concerns", async function (req, res) {
   if (!ensurePool(res)) return;
