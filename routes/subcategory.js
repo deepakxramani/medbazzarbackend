@@ -3,8 +3,9 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAdmin } = require('./authMiddleware');
 
-router.post('/submit_subcategory', upload.single('picture'), function (req, res) {
+router.post('/submit_subcategory', requireAdmin, upload.single('picture'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.categoryid || !req.body?.subcategoryname || !req.file) {
@@ -23,7 +24,7 @@ router.post('/submit_subcategory', upload.single('picture'), function (req, res)
   }
 });
 
-router.post('/edit_subcategory_data', function (req, res) {
+router.post('/edit_subcategory_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.subcategoryid || !req.body?.categoryid || !req.body?.subcategoryname) {
@@ -42,7 +43,7 @@ router.post('/edit_subcategory_data', function (req, res) {
   }
 });
 
-router.post('/edit_subcategory_picture', upload.single('picture'), function (req, res) {
+router.post('/edit_subcategory_picture', requireAdmin, upload.single('picture'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.subcategoryid || !req.file) {
@@ -61,7 +62,7 @@ router.post('/edit_subcategory_picture', upload.single('picture'), function (req
   }
 });
 
-router.post('/delete_subcategory_data', function (req, res) {
+router.post('/delete_subcategory_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.subcategoryid) {

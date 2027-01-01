@@ -3,8 +3,9 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAdmin } = require('./authMiddleware');
 
-router.post('/submit_product_details', upload.any(), function (req, res) {
+router.post('/submit_product_details', requireAdmin, upload.any(), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const files = (req.files || []).map((item) => item.filename);
@@ -44,7 +45,7 @@ router.post('/submit_product_details', upload.any(), function (req, res) {
   }
 });
 
-router.post('/edit_product_details_data', function (req, res) {
+router.post('/edit_product_details_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const b = req.body || {};
@@ -84,7 +85,7 @@ router.post('/edit_product_details_data', function (req, res) {
   }
 });
 
-router.post('/delete_product_details_data', function (req, res) {
+router.post('/delete_product_details_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.productdetailid) {
@@ -124,7 +125,7 @@ router.get('/display_all_product_details', function (req, res) {
   }
 });
 
-router.post('/edit_product_picture', upload.any(), function (req, res) {
+router.post('/edit_product_picture', requireAdmin, upload.any(), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const files = (req.files || []).map((item) => item.filename);

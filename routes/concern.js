@@ -3,8 +3,9 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAdmin } = require('./authMiddleware');
 
-router.post('/submit_concern_details', upload.single('picture'), function (req, res) {
+router.post('/submit_concern_details', requireAdmin, upload.single('picture'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.concernname || !req.file) {
@@ -39,7 +40,7 @@ router.get('/display_all_concerns', function (req, res) {
   }
 });
 
-router.post('/edit_concern_data', function (req, res) {
+router.post('/edit_concern_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.concernid || !req.body?.concernname) {
@@ -58,7 +59,7 @@ router.post('/edit_concern_data', function (req, res) {
   }
 });
 
-router.post('/edit_concern_picture', upload.single('picture'), function (req, res) {
+router.post('/edit_concern_picture', requireAdmin, upload.single('picture'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.concernid || !req.file) {
@@ -77,7 +78,7 @@ router.post('/edit_concern_picture', upload.single('picture'), function (req, re
   }
 });
 
-router.post('/delete_concern_data', function (req, res) {
+router.post('/delete_concern_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.concernid) {

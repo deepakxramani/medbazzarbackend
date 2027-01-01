@@ -3,12 +3,13 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAuth } = require('./authMiddleware');
 
 router.get('/', function (req, res) {
   res.status(200).json({ status: true, message: 'Users API ready' });
 });
 
-router.post('/submit_user', function (req, res) {
+router.post('/submit_user', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const { mobileno = '', emailid = '', username = '', address = '' } = req.body || {};
@@ -51,7 +52,7 @@ router.post('/submit_user', function (req, res) {
   }
 });
 
-router.post('/edit_user_data', function (req, res) {
+router.post('/edit_user_data', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const { username = '', emailid = '', address = '', mobileno = '', email = '' } = req.body || {};
@@ -84,7 +85,7 @@ router.post('/edit_user_data', function (req, res) {
   }
 });
 
-router.post('/edit_user_picture', upload.single('picture'), function (req, res) {
+router.post('/edit_user_picture', requireAuth, upload.single('picture'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.file) {
@@ -118,7 +119,7 @@ router.post('/edit_user_picture', upload.single('picture'), function (req, res) 
   }
 });
 
-router.post('/check_userdata', function (req, res) {
+router.post('/check_userdata', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const mobileno = req.body?.mobileno;
@@ -156,7 +157,7 @@ router.post('/check_userdata', function (req, res) {
   }
 });
 
-router.post('/check_user_address', function (req, res) {
+router.post('/check_user_address', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const mobileno = req.body?.mobileno;
@@ -194,7 +195,7 @@ router.post('/check_user_address', function (req, res) {
   }
 });
 
-router.post('/submit_user_address', function (req, res) {
+router.post('/submit_user_address', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const {
@@ -229,7 +230,7 @@ router.post('/submit_user_address', function (req, res) {
   }
 });
 
-router.post('/save_order', function (req, res) {
+router.post('/save_order', requireAuth, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const {

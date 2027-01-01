@@ -3,8 +3,9 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAdmin } = require('./authMiddleware');
 
-router.post('/submit_brand', upload.single('brandicon'), function (req, res) {
+router.post('/submit_brand', requireAdmin, upload.single('brandicon'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.brandname || !req.file) {
@@ -23,7 +24,7 @@ router.post('/submit_brand', upload.single('brandicon'), function (req, res) {
   }
 });
 
-router.post('/edit_brand_data', function (req, res) {
+router.post('/edit_brand_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.brandid || !req.body?.brandname) {
@@ -42,7 +43,7 @@ router.post('/edit_brand_data', function (req, res) {
   }
 });
 
-router.post('/edit_brand_icon', upload.single('brandicon'), function (req, res) {
+router.post('/edit_brand_icon', requireAdmin, upload.single('brandicon'), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.brandid || !req.file) {
@@ -61,7 +62,7 @@ router.post('/edit_brand_icon', upload.single('brandicon'), function (req, res) 
   }
 });
 
-router.post('/delete_brand_data', function (req, res) {
+router.post('/delete_brand_data', requireAdmin, function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.brandid) {

@@ -3,8 +3,9 @@ const router = express.Router();
 const pool = require('./pool');
 const upload = require('./multer');
 const { ensurePool, handleDbError, handleServerError } = require('./helpers');
+const { requireAdmin } = require('./authMiddleware');
 
-router.post('/submit_banner_details', upload.any(), function (req, res) {
+router.post('/submit_banner_details', requireAdmin, upload.any(), function (req, res) {
   if (!ensurePool(res)) return;
   try {
     const files = (req.files || []).map((item) => item.filename);

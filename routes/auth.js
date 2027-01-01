@@ -284,7 +284,7 @@ router.post("/verify-otp", async (req, res) => {
     await safeDel(attemptsKey);
 
     const token = jwt.sign(
-      { id: user.userid, emailid: user.emailid },
+      { id: user.userid, emailid: user.emailid, role: "user" },
       process.env.JWT_SECRET,
       { expiresIn: "7d" },
     );

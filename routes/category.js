@@ -4,9 +4,11 @@ const router = express.Router();
 const pool = require("./pool");
 const upload = require("./multer");
 const { ensurePool, handleDbError, handleServerError } = require("./helpers");
+const { requireAdmin } = require("./authMiddleware");
 
 router.post(
   "/submit_category",
+  requireAdmin,
   upload.single("picture"),
   async function (req, res) {
     if (!ensurePool(res)) return;
@@ -37,7 +39,7 @@ router.post(
   },
 );
 
-router.post("/edit_category_data", async function (req, res) {
+router.post("/edit_category_data", requireAdmin, async function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.categoryid || !req.body?.categoryname) {
@@ -66,6 +68,7 @@ router.post("/edit_category_data", async function (req, res) {
 
 router.post(
   "/edit_category_picture",
+  requireAdmin,
   upload.single("picture"),
   async function (req, res) {
     if (!ensurePool(res)) return;
@@ -95,7 +98,7 @@ router.post(
   },
 );
 
-router.post("/delete_category_data", async function (req, res) {
+router.post("/delete_category_data", requireAdmin, async function (req, res) {
   if (!ensurePool(res)) return;
   try {
     if (!req.body?.categoryid) {
