@@ -25,7 +25,35 @@ const transporter = nodemailer.createTransport({
 });
 
 async function sendOtpEmail({ to, subject, html }) {
-  // Option 1: HTTPS Email API (Resend) — works on Render Free Tier (port 443 is never blocked!)
+  // Option 1: Brevo HTTP API — works on Render Free Tier (port 443) & NO domain required!
+  if (process.env.BREVO_API_KEY) {
+    const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER;
+    if (!senderEmail) {
+      throw new Error("Set BREVO_SENDER_EMAIL or EMAIL_USER to your verified Brevo sender email.");
+    }
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": process.env.BREVO_API_KEY,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "MedBazzar", email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      throw new Error(`Brevo API ${response.status}: ${errText}`);
+    }
+    return;
+  }
+
+  // Option 2: HTTPS Email API (Resend) — works on Render Free Tier (port 443)
   if (process.env.RESEND_API_KEY) {
     const from = process.env.RESEND_FROM || "MedBazzar <onboarding@resend.dev>";
     const response = await fetch("https://api.resend.com/emails", {
@@ -44,7 +72,7 @@ async function sendOtpEmail({ to, subject, html }) {
     return;
   }
 
-  // Option 2: Gmail SMTP (works locally and on hosts that allow outbound SMTP)
+  // Option 3: Gmail SMTP (works locally and on hosts that allow outbound SMTP)
   await transporter.sendMail({
     from: `"MedBazzar" <${process.env.EMAIL_USER}>`,
     to,
@@ -77,7 +105,11 @@ router.post("/send-otp", async (req, res) => {
       message: "Please enter a valid email address.",
     });
   }
-  if (!process.env.RESEND_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD)) {
+  if (
+    !process.env.BREVO_API_KEY &&
+    !process.env.RESEND_API_KEY &&
+    (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD)
+  ) {
     return res.status(503).json({
       status: false,
       message: "Email service is not configured.",
