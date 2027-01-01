@@ -1,43 +1,45 @@
-var express = require('express');
-var router = express.Router();
-var pool = require('./pool');
+const express = require('express');
+const router = express.Router();
+const pool = require('./pool');
+const { ensurePool, handleDbError, handleServerError } = require('./helpers');
 
-/* GET home page. */
-router.post('/check_admin_login', function (req, res, next) {
-  if (!pool) {
-    console.log('DB not available, skipping query');
-    return;
-  }
+router.post('/check_admin_login', function (req, res) {
+  if (!ensurePool(res)) return;
+  try {
+    const { emailid, password } = req.body || {};
+    if (!emailid || !password) {
+      return res.status(400).json({
+        status: false,
+        message: 'Email and password are required.',
+      });
+    }
 
-  pool.query(
-    'select * from admins where emailid=? and password=?',
-    [req.body.emailid, req.body.password],
-    function (error, result) {
-      if (error) {
-        res.status(200).json({
-          status: false,
-          message: 'Database Error: Pls Contact Database Administrator',
-        });
-      } else {
+    pool.query(
+      'SELECT adminname, emailid, mobileno, picture FROM admins WHERE emailid = ? AND password = ? LIMIT 1',
+      [emailid.trim(), password],
+      function (error, result) {
+        if (error) return handleDbError(res, error, 'admin/check_admin_login');
         if (result.length === 1) {
-          res.status(200).json({
+          return res.status(200).json({
             status: true,
             data: {
-              adminname: result[0]?.adminname,
-              emailid: result[0]?.emailid,
-              mobileno: result[0]?.mobileno,
-              picture: result[0]?.picture,
+              adminname: result[0].adminname,
+              emailid: result[0].emailid,
+              mobileno: result[0].mobileno,
+              picture: result[0].picture,
             },
             message: 'Success',
           });
-        } else {
-          res
-            .status(200)
-            .json({ status: false, message: 'Invalid Emailid/Password....' });
         }
-      }
-    },
-  );
+        return res.status(200).json({
+          status: false,
+          message: 'Invalid email or password.',
+        });
+      },
+    );
+  } catch (e) {
+    return handleServerError(res, e, 'admin/check_admin_login');
+  }
 });
 
 module.exports = router;
